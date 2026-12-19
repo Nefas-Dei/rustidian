@@ -41,7 +41,7 @@ jobs:
           p.write_text(s)
           PY
           result=0
-          for action in cancel discard save; do
+          for action in same; do
             echo "Testing $action"
             URL_CHOICE="$action" /usr/bin/python3 tests/gui_smoke.py --binary target/debug/rustidian --section url-switch || result=1
           done

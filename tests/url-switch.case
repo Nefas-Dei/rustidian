@@ -6,6 +6,28 @@ if args.section == "url-switch":
                 raise AssertionError(message)
             time.sleep(.05)
     action = os.environ["URL_CHOICE"]
+    if action == "same":
+        same = fixture / "Meeting 1.2.md"
+        same.write_text("# Start\n\n" + "Long paragraph.\n\n" * 70 + "## Changes\n\nArrived.\n")
+        time.sleep(1)
+        open_note("Meeting 1.2")
+        command("Source editing")
+        key("ctrl+Home")
+        uri = f"rustidian://open?vault={fixture}&file=Meeting%201.2#Changes"
+        other_env = dict(environment, RUSTIDIAN_UI_PROBE=str(base / "handoff-probe.json"))
+        sent = subprocess.run([str(ROOT / args.binary), uri], cwd=base, env=other_env,
+                              text=True, capture_output=True, timeout=15, check=True)
+        assert "hand-off: shown" in sent.stderr, sent.stderr
+        title_contains("Meeting 1.2")
+        control_bounds("editor")
+        time.sleep(.5)
+        type_text("JUMP_HERE")
+        key("ctrl+s")
+        wait_for(lambda: "JUMP_HERE" in same.read_text(), "Editor did not save new text")
+        edited = same.read_text()
+        assert edited.index("JUMP_HERE") >= edited.rfind("Long paragraph."), edited[:90]
+        print("Verified same-vault editor heading after a second launch")
+        return
     dest = base / "Linked"
     dest.mkdir()
     target = dest / "Release 1.2.md"
