@@ -33,5 +33,33 @@ jobs:
           launch 'Release 1.2.md' "rustidian://open?vault=$root/Notes&file=Release%201.2#Changes"
           launch 'Release 1.2.md' "obsidian://open?vault=$root/Notes&file=Release%201.2%23Changes"
           codesign --verify --strict "$bundle"
+          printf '# Native event\n' > "$root/Notes/Incoming.md"
+          printf '# Another event\n' > "$root/Notes/Another.md"
+          export RUSTIDIAN_PHASE_LOG="$root/phases"
+          rm -f "$root/probe.json"
+          "$app" "$root/Notes/Home.md" > "$root/app.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true; wait "$pid" || true' EXIT
+          expect_tab() {
+              for i in {1..40}; do
+                  kill -0 "$pid" || break
+                  if grep -Fq "\"tab:$1\"" "$root/probe.json" 2>/dev/null; then
+                      echo "Native session opened $1"
+                      return 0
+                  fi
+                  sleep 1
+              done
+              tail -35 "$root/phases" || true
+              tail -15 "$root/app.log" || true
+              return 1
+          }
+          expect_tab Home.md
+          /usr/bin/open -a "$bundle" "rustidian://open?file=Incoming"
+          expect_tab Incoming.md
+          /usr/bin/open -a "$bundle" "obsidian://open?file=Another"
+          expect_tab Another.md
+          test "$(grep -c 'url_received' "$root/phases")" -ge 2
+          if grep -Fq '://open' "$root/phases"; then exit 1; fi
+          echo "Verified native URL delivery into a running Mac app for both schemes"
           CASES
           bash tests/macos-launch.sh "$PWD/Rustidian.app"
