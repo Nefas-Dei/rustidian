@@ -8,8 +8,9 @@ if args.section == "url-switch":
     action = os.environ["URL_CHOICE"]
     if action == "same":
         same = fixture / "Meeting 1.2.md"
-        same.write_text("# Start\n\n" + "Long paragraph.\n\n" * 70 + "## Changes\n\nArrived.\n")
+        same.write_text("# Start\n\n" + "Long paragraph.\n\n" * 70 + "## Changes\n\nArrived.\n\n## Later\n\nTail.\n")
         time.sleep(1)
+        same_before = same.read_text()
         open_note("Meeting 1.2")
         command("Source editing")
         key("ctrl+Home")
@@ -25,13 +26,13 @@ if args.section == "url-switch":
         key("ctrl+s")
         wait_for(lambda: "JUMP_HERE" in same.read_text(), "Editor did not save new text")
         edited = same.read_text()
-        assert edited.index("JUMP_HERE") >= edited.rfind("Long paragraph."), edited[:90]
+        assert edited.index("JUMP_HERE") == same_before.index("## Changes"), edited[-120:]
         print("Verified same-vault editor heading after a second launch")
         return
     dest = base / "Linked"
     dest.mkdir()
     target = dest / "Release 1.2.md"
-    target.write_text("# Start\n\n" + "Long paragraph.\n\n" * 70 + "## Changes\n\nArrived.\n")
+    target.write_text("# Start\n\n" + "Long paragraph.\n\n" * 70 + "## Changes\n\nArrived.\n\n## Later\n\nTail.\n")
     origin = fixture / "URL source.md"
     uri = f"rustidian://open?vault={dest}&file=Release%201.2#Changes"
     original = f"[Open the other vault]({uri})\n\n"
@@ -69,11 +70,12 @@ if args.section == "url-switch":
         title_contains("Release 1.2")
         assert ("KEEP_ME" in origin.read_text()) == (action == "save")
         if control_bounds("editor", required=False):
+            before_edit = target.read_text()
             type_text("AT_TARGET")
             key("ctrl+s")
             wait_for(lambda: "AT_TARGET" in target.read_text(), "Edit missing")
             edited = target.read_text()
-            assert edited.index("AT_TARGET") >= edited.rfind("Long paragraph."), edited[-150:]
+            assert edited.index("AT_TARGET") == before_edit.index("## Changes"), edited[-150:]
         else:
             control_bounds("reading-block:71")
     print("Verified cross-vault heading and unsaved edits:", action)
