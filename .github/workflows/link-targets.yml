@@ -1,0 +1,48 @@
+name: Check Rustidian link targets
+on:
+  push:
+    branches: [work/check-link-targets-58]
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUSTUP_TOOLCHAIN: '1.95.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install native test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libegl1-mesa-dev libgl1-mesa-dri libsonic0 strace xvfb xdotool xclip x11-utils x11-xserver-utils openbox zenity python3-pil python3-xlib desktop-file-utils xdg-utils fontconfig fonts-dejavu-core fonts-liberation
+          rustup toolchain install 1.95.0 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-on-failure: true
+      - run: cargo build --locked --bin rustidian
+      - name: Exercise URL resolution
+        run: cargo test --locked --lib url_scheme::tests
+      - name: Exercise save, discard and cancel in the real window
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from textwrap import indent
+          p = Path('tests/gui_smoke.py')
+          s = p.read_text()
+          hook = '            if args.section == "navigation":'
+          assert s.count(hook) == 1
+          s = s.replace('choices=["all", "html-media"', 'choices=["url-switch", "all", "html-media"', 1)
+          s = s.replace(hook, indent(Path('tests/url-switch.case').read_text(), ' '*12) + '\n' + hook)
+          p.write_text(s)
+          PY
+          result=0
+          for action in cancel discard save; do
+            echo "Testing $action"
+            URL_CHOICE="$action" /usr/bin/python3 tests/gui_smoke.py --binary target/debug/rustidian --section url-switch || result=1
+          done
+          exit "$result"

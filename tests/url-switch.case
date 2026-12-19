@@ -1,0 +1,52 @@
+if args.section == "url-switch":
+    action = os.environ["URL_CHOICE"]
+    dest = base / "Linked"
+    dest.mkdir()
+    target = dest / "Release 1.2.md"
+    target.write_text("# Start\n\n" + "Long paragraph.\n\n" * 70 + "## Changes\n\nArrived.\n")
+    origin = fixture / "URL source.md"
+    uri = f"rustidian://open?vault={dest}&file=Release%201.2#Changes"
+    original = f"[Open the other vault]({uri})\n\n"
+    origin.write_text(original)
+    time.sleep(1)
+    open_note("URL source")
+    command("Open settings")
+    type_text("autosave")
+    click_control("settings-autosave", hold=.15)
+    wait_autosave(base / "state", False)
+    key("Escape")
+    command("Source editing")
+    editor_end()
+    type_text("KEEP_ME")
+    key("ctrl+Home")
+    command("Reading view")
+    assert origin.read_text() == original
+    left, top, right, bottom = control_bounds("reading-block:0")
+    xdo("mousemove", str(round(left + 15)), str(round((top+bottom)/2)), "click", "1")
+    click_control("pending-" + action)
+    if action == "cancel":
+        title_contains("URL source")
+        assert control_bounds("pending-cancel", required=False) is None
+        assert origin.read_text() == original
+        key("ctrl+s")
+        wait_for(lambda: "KEEP_ME" in origin.read_text(), "Cancel lost the unsaved edit")
+        other = fixture / "No jump.md"
+        other.write_text(target.read_text())
+        time.sleep(1)
+        open_note("No jump")
+        command("Reading view")
+        control_bounds("reading-block:0")
+        assert control_bounds("reading-block:71", required=False) is None
+    else:
+        title_contains("Release 1.2")
+        assert ("KEEP_ME" in origin.read_text()) == (action == "save")
+        if control_bounds("editor", required=False):
+            type_text("AT_TARGET")
+            key("ctrl+s")
+            wait_for(lambda: "AT_TARGET" in target.read_text(), "Edit missing")
+            edited = target.read_text()
+            assert edited.index("AT_TARGET") >= edited.rfind("Long paragraph."), edited[-150:]
+        else:
+            control_bounds("reading-block:71")
+    print("Verified cross-vault heading and unsaved edits:", action)
+    return
