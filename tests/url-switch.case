@@ -1,4 +1,10 @@
 if args.section == "url-switch":
+    def wait_for(done, message):
+        deadline = time.monotonic() + 5
+        while not done():
+            if time.monotonic() > deadline:
+                raise AssertionError(message)
+            time.sleep(.05)
     action = os.environ["URL_CHOICE"]
     dest = base / "Linked"
     dest.mkdir()
