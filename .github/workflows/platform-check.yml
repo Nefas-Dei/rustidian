@@ -1,13 +1,13 @@
 name: Mac desktop preview
 on:
   push:
-    branches: [work/macos-compatibility-check]
+    branches: [work/review-macos-dock-icon]
     paths: ['src/**', 'Cargo.*', 'scripts/package-macos.sh', 'tests/macos-launch.sh', 'tests/operations_behavior.rs', 'tests/macos-picker.swift', '.github/workflows/platform-check.yml']
 permissions:
   contents: read
 jobs:
   desktop:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 35
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -27,6 +27,45 @@ jobs:
           ditto -x -k Rustidian-macOS-arm64-preview.zip "$RUNNER_TEMP/unpacked"
           bash tests/macos-launch.sh "$RUNNER_TEMP/unpacked/Rustidian.app"
           swift tests/macos-picker.swift "$RUNNER_TEMP/unpacked/Rustidian.app/Contents/MacOS/rustidian-picker"
+      - name: Capture the running app's Dock icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/unpacked/Rustidian.app/Contents/MacOS/rustidian"
+          home="$RUNNER_TEMP/dock-icon-home"
+          vault="$RUNNER_TEMP/dock-icon-vault"
+          evidence="dock-icon-evidence"
+          mkdir -p "$home" "$vault" "$evidence"
+          printf '# Dock icon\n' > "$vault/Home.md"
+          HOME="$home" RUSTIDIAN_UI_PROBE="$home/ui-probe.json" \
+            "$app" "$vault" >"$RUNNER_TEMP/dock-icon-app.log" 2>&1 &
+          pid=$!
+          ready=false
+          for _ in $(seq 1 100); do
+            if [ -s "$home/ui-probe.json" ]; then
+              ready=true
+              break
+            fi
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+          done
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/dock-icon-app.log" || true
+            exit 1
+          fi
+          sleep 4
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/dock-icon-screen.png"
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          test -s "$RUNNER_TEMP/dock-icon-screen.png"
+          cp "$RUNNER_TEMP/dock-icon-screen.png" "$evidence/dock-icon-screen.png"
+          cp "$RUNNER_TEMP/dock-icon-app.log" "$evidence/dock-icon-app.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-dock-icon-evidence
+          path: dock-icon-evidence
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Rustidian-Apple-silicon-preview
